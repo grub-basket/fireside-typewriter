@@ -1,5 +1,6 @@
 import { clamp } from "./desk/math.ts";
 import { mechanisms } from "./desk/mechanisms.ts";
+import { PAGE } from "./desk/page-width.ts";
 
 export const choices = {
 	desk: {
@@ -9,7 +10,9 @@ export const choices = {
 	accent: {
 		none: "None", sprig: "Botanical sprig", paperclip: "Paperclip", envelope: "Envelope",
 		brassLamps: "Pair of bronze lamps", linenLamps: "Pair of linen lamps",
+		candles: "Candles",
 	},
+	pageFit: { own: "Centered, at the size below", obsidian: "Same as Obsidian", full: "Full width" },
 	paper: { ivory: "Ivory", cream: "Cream", white: "White" },
 	texture: { classic: "Classic grain", smooth: "Smooth", laid: "Laid lines", cotton: "Cotton fibres" },
 	border: { none: "None", botanical: "Botanical", ledger: "Ledger", artDeco: "Art Deco", celestial: "Celestial" },
@@ -34,6 +37,8 @@ export const defaults = {
 	desk: "fireplace",
 	accent: "none",
 	mechanism: "walnut",
+	pageFit: "own",
+	pageSize: PAGE.standard,
 	paper: "ivory",
 	texture: "classic",
 	textureStrength: 0.7,
@@ -65,7 +70,7 @@ export const defaults = {
 export type DeskSettings = typeof defaults;
 
 export const ranges: Partial<Record<keyof DeskSettings, [min: number, max: number]>> = {
-	textureStrength: [0, 1], fontSize: [15, 28], inkStrength: [0.35, 1], inkWear: [0, 1],
+	pageSize: [PAGE.min, PAGE.max], textureStrength: [0, 1], fontSize: [15, 28], inkStrength: [0.35, 1], inkWear: [0, 1],
 	keyVolume: [0, 1], ambientVolume: [0, 1], lampBrightness: [0.25, 1], lampWarmth: [0, 1],
 };
 

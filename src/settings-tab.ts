@@ -1,5 +1,6 @@
 import { PluginSettingTab, type App, type SettingDefinitionItem } from "obsidian";
 import type FiresideTypewriter from "./main.ts";
+import { PAGE } from "./desk/page-width.ts";
 import { choices, defaults, ranges, type DeskSettings } from "./settings.ts";
 
 type Key = keyof DeskSettings;
@@ -27,11 +28,15 @@ export class FiresideSettingTab extends PluginSettingTab {
 			toggle("atDesk", "Write at the desk", "Puts paper, a carriage and a desk around every open note. Your notes stay ordinary Markdown."),
 			group("Desk", [
 				pick("desk", "Scene"),
-				pick("accent", "Beside the paper", "Shown when the window is wide enough."),
+				pick("accent", "Beside the paper", "Shown when there is enough room beside the page."),
 				pick("mechanism", "Carriage"),
 				toggle("night", "Night writing", "Darkens the page around the carriage lamp. You can also click the carriage."),
 				slide("lampBrightness", "Lamp brightness"),
 				slide("lampWarmth", "Lamp warmth"),
+			]),
+			group("Page size", [
+				pick("pageFit", "Page width", "Same as Obsidian follows its Readable line length setting and your theme's line width. Full width leaves only a sliver of desk."),
+				slide("pageSize", "Size", "How wide a centered page is, if the window has room. The buttons on the page change this too.", PAGE.step),
 			]),
 			group("Paper", [
 				pick("paper", "Color"),
@@ -65,7 +70,7 @@ export class FiresideSettingTab extends PluginSettingTab {
 				toggle("hideMachineInFocus", "Hide the carriage in focus"),
 			]),
 			group("Help", [
-				info("Commands", "Toggle the desk, Toggle key sounds, Toggle background sound, Toggle night writing, Toggle focus on the page, Toggle full screen. None has a hotkey until you set one in Hotkeys."),
+				info("Commands", "Toggle the desk, Toggle key sounds, Toggle background sound, Toggle night writing, Toggle focus on the page, Make the page bigger, Make the page smaller, Toggle full screen. None has a hotkey until you set one in Hotkeys."),
 				info("Full screen", "Use the button on the page or the command. Escape brings Obsidian back, except in Vim mode, where Escape stays with the editor."),
 				info("Good to know", "Desktop only. Notes in the sidebars keep their normal look. Themes that restyle the editor heavily may show through. Reading view gets the paper without the carriage."),
 				info("Credits", "The desk, pictures and sounds come from Inkrail by Aaryan Verma (MIT). This plugin is independent of it."),

@@ -1,6 +1,6 @@
 {
 	"name": "fireside-typewriter",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "A cozy typewriter desk around Obsidian's own editor.",
 	"private": true,
 	"type": "module",

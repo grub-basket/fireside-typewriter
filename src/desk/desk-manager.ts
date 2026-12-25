@@ -64,6 +64,11 @@ export class DeskManager {
 		return host && this.stages.has(host) ? host : null;
 	}
 
+	/** The page size one step away from what this desk shows, or null if it can't change. */
+	steppedSize(host: HTMLElement, direction: 1 | -1): number | null {
+		return this.stages.get(host)?.stage.steppedSize(direction) ?? null;
+	}
+
 	stageFor(editor: EditorView): DeskStage | null {
 		const host = editor.dom.closest<HTMLElement>(".fst-host");
 		return host ? this.stages.get(host)?.stage ?? null : null;

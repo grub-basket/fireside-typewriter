@@ -1,26 +1,29 @@
 // The drawing order and lighting follow Inkrail (MIT, (c) 2026 Aaryan Verma).
 // Inkrail puts its own editor on the paper; here Obsidian's editor stays where
 // it is, between a layer drawn behind it and a layer drawn in front of it.
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { setIcon, type MarkdownView } from "obsidian";
 import { assetUrl, type AssetName } from "../asset-library.ts";
 import type { EditorDesk } from "../editor/extension.ts";
 import { crossesBell, type Strike } from "../editor/strike.ts";
 import type { DeskSettings } from "../settings.ts";
-import { capsuleArt, deskAccentArt, embossArt, marginArt } from "./art.ts";
+import { candleArt, capsuleArt, deskAccentArt, embossArt, marginArt } from "./art.ts";
 import {
 	capsuleLight, carriageX, deskGeometry, desktopLight, lightRGB, LINE_CLEARANCE, paperEdgeLight, paperOutline,
 	type DeskGeometry,
 } from "./geometry.ts";
 import { mechanisms } from "./mechanisms.ts";
+import { pageMargins, paperForLine, paperForSize, steppedSize } from "./page-width.ts";
 import { mountDeskScene, type DeskScene } from "./scene.ts";
 import { setSvg } from "./svg.ts";
 import { cachedMask, coloredMask, drawPair, mask, paintMaterial, setupCanvas, textureTile } from "./textures.ts";
 
-export type DeskAction = "keySounds" | "ambient" | "night" | "focus" | "fullScreen" | "settings" | "leave";
+export type DeskAction = "keySounds" | "ambient" | "night" | "smaller" | "bigger" | "focus" | "fullScreen" | "settings" | "leave";
 
 export interface StageHost {
 	readonly ambientPlaying: boolean;
+	/** Obsidian's own setting for a centered column instead of full width. */
+	readonly readableLineLength: boolean;
 	isFullScreen(host: HTMLElement): boolean;
 	/** @param host the desk whose button was used */
 	act(action: DeskAction, host?: HTMLElement): void;
@@ -41,11 +44,14 @@ const buttons: [DeskAction, string, string][] = [
 	["keySounds", "volume-2", "Key sounds"],
 	["ambient", "music", "Background sound"],
 	["night", "moon", "Night writing"],
+	["smaller", "fold-horizontal", "Smaller page"],
+	["bigger", "unfold-horizontal", "Bigger page"],
 	["focus", "focus", "Focus on the page"],
 	["fullScreen", "maximize", "Full screen"],
 	["settings", "sliders-horizontal", "Typewriter settings"],
 	["leave", "log-out", "Leave the desk"],
 ];
+let candlesDrawn = 0;
 /** Room for the curled edge above the first line of a long note. */
 const TOP_CLEARANCE = 56;
 const EDGE_WIDTH = 42;
@@ -68,12 +74,15 @@ export class DeskStage implements EditorDesk {
 	private readonly back: HTMLElement;
 	private readonly front: HTMLElement;
 	private readonly table: HTMLElement;
+	/** As wide as the current theme makes a readable line. */
+	private readonly ruler: HTMLElement;
 	private readonly material: HTMLCanvasElement;
 	private readonly pools: HTMLCanvasElement;
 	private readonly edge: HTMLCanvasElement;
 	private readonly beam: HTMLCanvasElement;
 	private readonly veil: HTMLCanvasElement;
 	private readonly lamps: { root: HTMLElement; body: HTMLImageElement; glow: HTMLElement; foot: HTMLElement }[];
+	private readonly candles: HTMLElement[];
 	private readonly accent: SVGSVGElement;
 	private readonly border: SVGSVGElement;
 	private readonly stamp: SVGSVGElement;
@@ -87,6 +96,9 @@ export class DeskStage implements EditorDesk {
 	private opening = true;
 	/** Moves waiting to be measured. Several can land in one frame. */
 	private pending: { follow: boolean; strike: Strike | null } = { follow: false, strike: null };
+	/** Where the caret was before the page changed, until the text has settled. */
+	private heldCaret: { from: "carriage" | "top"; distance: number } | null = null;
+	private holdFrames = 0;
 	/** The line at the top while last visible: a hidden tab can't be asked. */
 	private topLine = 0;
 
@@ -109,12 +121,19 @@ export class DeskStage implements EditorDesk {
 		const line = view.currentMode.getScroll();
 		this.back = createDiv({ cls: "fst-back", attr: { "aria-hidden": "true" } });
 		this.table = this.back.createDiv("fst-table");
+		this.ruler = this.back.createDiv("fst-ruler");
 		this.material = this.table.createEl("canvas", "fst-material");
 		this.pools = this.table.createEl("canvas", "fst-pools");
 		this.lamps = ["left", "right"].map((side) => {
 			const foot = this.table.createDiv(`fst-foot fst-foot-${side}`);
 			const root = this.table.createDiv(`fst-lamp fst-lamp-${side}`);
 			return { root, foot, body: root.createEl("img", { attr: { alt: "", draggable: "false" } }), glow: root.createDiv("fst-lamp-glow") };
+		});
+		this.candles = ["left", "right"].map((side) => {
+			const root = this.table.createDiv(`fst-candles fst-candles-${side} fst-hidden`);
+			root.createDiv("fst-candle-glow");
+			setSvg(root.createSvg("svg", { attr: { viewBox: "0 0 160 270" } }), candleArt(`fst-candles-${++candlesDrawn}`));
+			return root;
 		});
 		this.accent = this.table.createSvg("svg", { cls: "fst-accent", attr: { viewBox: "-63 -103 126 206" } });
 
@@ -171,6 +190,7 @@ export class DeskStage implements EditorDesk {
 	/** Skip the blank paper above a note. A note opened further down, at a heading or search result, stays there. */
 	open(): void {
 		this.opening = true;
+		this.heldCaret = null;
 		this.settle();
 	}
 
@@ -183,7 +203,10 @@ export class DeskStage implements EditorDesk {
 	}
 
 	update(settings: DeskSettings): void {
+		// Before anything below, such as new margins, wraps the lines again.
+		if (this.geometry) this.holdCaret();
 		this.settings = settings;
+		const margins = pageMargins(settings.wideMargins);
 		const mechanism = mechanisms[settings.mechanism];
 		this.lampColor = `rgb(${lightRGB(settings.lampWarmth).map((channel) => Math.round(channel * 255)).join(" ")})`;
 		this.host.setCssProps({
@@ -193,7 +216,7 @@ export class DeskStage implements EditorDesk {
 			"--fst-wear": String(settings.inkWear),
 			"--fst-font": fonts[settings.font],
 			"--fst-font-size": `${settings.fontSize}px`,
-			"--fst-margins": settings.wideMargins ? "min(76px, 13%)" : "min(46px, 9%)",
+			"--fst-margins": `min(${margins.px}px, ${margins.percent}%)`,
 			"--fst-carriage-fill": `linear-gradient(${mechanism.colors.join(",")})`,
 			"--fst-carriage-radius": `${mechanism.radius}px`,
 			"--fst-trim": mechanism.trim,
@@ -219,11 +242,17 @@ export class DeskStage implements EditorDesk {
 		}
 	}
 
+	steppedSize(direction: 1 | -1): number | null {
+		const { paperWidth, widestPaper } = this.geometry;
+		return steppedSize(paperWidth, widestPaper, this.settings.focus, direction);
+	}
+
 	caretMoved(view: EditorView, move: { follow: boolean; strike: Strike | null }): void {
 		if (move.strike) {
 			this.owner.sound(move.strike);
 			this.strikeHammer();
 		}
+		if (move.follow) this.heldCaret = null;
 		this.pending = { follow: move.follow || this.pending.follow, strike: move.strike ?? this.pending.strike };
 		view.requestMeasure({
 			key: this,
@@ -310,18 +339,29 @@ export class DeskStage implements EditorDesk {
 		draw();
 	}
 
+	private wantedWidth(): number {
+		const { pageFit, pageSize, focus, wideMargins } = this.settings;
+		if (pageFit === "own") return paperForSize(pageSize, focus);
+		// A theme can ask for no limit at all, which leaves the ruler without a width.
+		const line = pageFit === "obsidian" && this.owner.readableLineLength ? this.ruler.getBoundingClientRect().width : 0;
+		return line ? paperForLine(line, pageMargins(wideMargins)) : Infinity;
+	}
+
 	private layout(): void {
 		if (this.destroyed) return;
 		const { width, height } = this.host.getBoundingClientRect();
 		// A hidden tab has no size; keep the last drawing until it is shown.
 		if (!width || !height) {
-			if (!this.geometry) this.geometry = deskGeometry(1, 1, { focus: false, hideMachine: false, accent: "none" });
+			if (!this.geometry) this.geometry = deskGeometry(1, 1, { paperWidth: 1, focus: false, hideMachine: false, accent: "none" });
 			return;
 		}
 		const s = this.settings, reading = this.view.getMode() === "preview";
-		const g = this.geometry = deskGeometry(width, height, {
-			focus: s.focus, hideMachine: reading || (s.focus && s.hideMachineInFocus), accent: s.accent,
+		const before = this.geometry;
+		const g = deskGeometry(width, height, {
+			paperWidth: this.wantedWidth(), focus: s.focus, hideMachine: reading || (s.focus && s.hideMachineInFocus), accent: s.accent,
 		});
+		if (before && (before.paperWidth !== g.paperWidth || before.editorHeight !== g.editorHeight)) this.holdCaret();
+		this.geometry = g;
 		const paper = paperOutline(g.paperWidth, g.paperHeight, s.curledPaper);
 		this.host.setCssProps({
 			"--fst-paper-left": `${g.gutter}px`, "--fst-paper-top": `${g.paperTop}px`,
@@ -336,6 +376,9 @@ export class DeskStage implements EditorDesk {
 			this.laidOutStart = this.start;
 		}
 		this.lip.setAttribute("d", paper.lip);
+		for (const [action, direction] of [["smaller", -1], ["bigger", 1]] as const) {
+			this.controls.get(action)?.setAttribute("aria-disabled", String(this.steppedSize(direction) === null));
+		}
 		this.host.dataset.fstMachine = g.hideMachine ? "hidden" : "shown";
 		this.layoutDesk(g);
 		this.once("border", `${s.focus ? "none" : s.border}:${g.paperWidth}:${g.paperHeight}`, () =>
@@ -344,10 +387,51 @@ export class DeskStage implements EditorDesk {
 		this.motion();
 	}
 
+	/** The page is about to change size or wrap its lines again. Keep the line being written where it is, if it can be seen. */
+	private holdCaret(): void {
+		if (this.view.getMode() !== "source" || !this.host.isShown()) return;
+		// The editor corrects its own scroll position over a few frames as it measures the new lines.
+		this.holdFrames = 6;
+		if (this.heldCaret !== null) return;
+		const editor = this.editor, now = editor && this.caretToCarriage(editor);
+		if (!now || now.top >= 0 || now.bottom <= -this.geometry.editorHeight) return;
+		// At the carriage it stays there. Further up the page it keeps its place from the top, as the rest of the text does.
+		this.heldCaret = now.bottom > now.top - now.bottom ? { from: "carriage", distance: now.bottom }
+			: { from: "top", distance: now.bottom + this.geometry.editorHeight };
+		const correct = (): void => {
+			if (this.heldCaret === null || this.destroyed) return;
+			editor.requestMeasure({
+				key: correct,
+				read: () => this.caretToCarriage(editor),
+				write: (seen) => {
+					if (!seen || !this.heldCaret) return;
+					const { from, distance } = this.heldCaret;
+					const wanted = from === "carriage" ? distance : Math.min(distance - this.geometry.editorHeight, -LINE_CLEARANCE);
+					if (Math.abs(seen.bottom - wanted) >= 1) editor.scrollDOM.scrollTop += seen.bottom - wanted;
+				},
+			});
+			if (--this.holdFrames > 0) this.host.win.requestAnimationFrame(correct);
+			else this.heldCaret = null;
+		};
+		this.host.win.requestAnimationFrame(correct);
+	}
+
+	/** Where the caret is, measured from the bottom of the writing area. */
+	private caretToCarriage(editor: EditorView): { top: number; bottom: number } | null {
+		const at = editor.coordsAtPos(editor.state.selection.main.head);
+		const edge = this.front.getBoundingClientRect().top + this.geometry.editorHeight;
+		return at && { top: at.top - edge, bottom: at.bottom - edge };
+	}
+
+	private get editor(): EditorView | null {
+		const el = this.host.querySelector<HTMLElement>(":scope > .markdown-source-view .cm-editor");
+		return el && EditorView.findFromDOM(el);
+	}
+
 	private layoutDesk(g: DeskGeometry): void {
 		const s = this.settings, finish = s.focus ? "charcoal" : s.desk;
 		const scenic = finish === "fireplace" || finish === "rainyWindow";
-		const accent = g.showAccent && !g.lamps ? s.accent : "none";
+		const accent = g.showAccent && !g.lamps && !g.candles ? s.accent : "none";
 		this.host.dataset.fstDesk = finish;
 		this.once("desk", `${g.width}:${g.height}:${finish}:${scenic ? accent : ""}`, () => {
 			if (this.scene && this.scene.finish !== finish) {
@@ -375,6 +459,15 @@ export class DeskStage implements EditorDesk {
 		const drop: Record<string, number> = { paperclip: 0.34, envelope: 0.73, sprig: 0.66 };
 		this.accent.setCssProps({ left: `${accent === "paperclip" ? g.width - reach : reach}px`, top: `${g.height * (drop[accent] ?? 1)}px` });
 
+		for (const [i, candles] of this.candles.entries()) {
+			candles.toggleClass("fst-hidden", !g.candles);
+			if (!g.candles) continue;
+			const { left, top, scale } = g.candles;
+			candles.setCssProps({
+				left: `${i === 0 ? left : g.width - left - 160 * scale}px`, top: `${top}px`,
+				width: `${160 * scale}px`, height: `${270 * scale}px`,
+			});
+		}
 		this.pools.toggleClass("fst-hidden", !g.lamps);
 		this.edge.toggleClass("fst-hidden", !g.lamps);
 		for (const [i, lamp] of this.lamps.entries()) {
@@ -418,8 +511,10 @@ export class DeskStage implements EditorDesk {
 		this.host.setCssProps({ "--fst-grain-alpha": String(photo), "--fst-fibre-alpha": String(strength) });
 	}
 
-	private readonly opened = (): void => {
+	private readonly opened = (event: Event): void => {
 		this.opening = false;
+		// Scrolling or clicking in the note moves on; pressing the page's own buttons doesn't.
+		if (event.type !== "keydown" && !this.front.contains(event.target as Node)) this.heldCaret = null;
 	};
 
 	private readonly schedule = (): void => {

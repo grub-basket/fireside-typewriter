@@ -1,4 +1,4 @@
-import { debounce, Notice, Plugin } from "obsidian";
+import { debounce, Notice, Plugin, type EventRef } from "obsidian";
 import { releaseAssets } from "./asset-library.ts";
 import { DeskManager } from "./desk/desk-manager.ts";
 import { FullScreen } from "./desk/full-screen.ts";
@@ -33,6 +33,8 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		this.addDeskCommand("toggle-background-sound", "Toggle background sound", "ambient");
 		this.addDeskCommand("toggle-night", "Toggle night writing", "night");
 		this.addDeskCommand("toggle-focus", "Toggle focus on the page", "focus");
+		this.addDeskCommand("bigger-page", "Make the page bigger", "bigger");
+		this.addDeskCommand("smaller-page", "Make the page smaller", "smaller");
 		this.addDeskCommand("toggle-full-screen", "Toggle full screen", "fullScreen");
 
 		this.settings = normalizeSettings(await this.loadData());
@@ -45,6 +47,12 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 			sync();
 			this.desks.noteOpened();
 		}));
+		const followObsidian = () => {
+			if (this.settings.pageFit === "obsidian") this.desks.update(this.settings);
+		};
+		this.registerEvent(this.app.workspace.on("css-change", followObsidian));
+		// Not in the public typings: one of Obsidian's own settings changed.
+		this.registerEvent((this.app.vault as unknown as { on(name: "config-changed", run: () => void): EventRef }).on("config-changed", followObsidian));
 		this.registerEvent(this.app.workspace.on("window-close", (win) => forgetFonts(win.doc)));
 		this.app.workspace.onLayoutReady(() => {
 			sync();
@@ -71,6 +79,10 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		this.keys.play(strike, this.settings);
 	}
 
+	get readableLineLength(): boolean {
+		return this.obsidianSetting("readableLineLength") !== false;
+	}
+
 	isFullScreen(host: HTMLElement): boolean {
 		return this.fullScreen.covers(host);
 	}
@@ -83,8 +95,10 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		} else if (action === "settings") this.openSettings();
 		else if (action === "fullScreen") {
 			if (host) this.fullScreen.toggle(host);
-		}
-		else this.toggle(action);
+		} else if (action === "bigger" || action === "smaller") {
+			const pageSize = host && this.desks.steppedSize(host, action === "bigger" ? 1 : -1);
+			if (pageSize) this.change({ pageFit: "own", pageSize });
+		} else this.toggle(action);
 	}
 
 	/** The one way settings change, whether from a button, a command or the settings page. */
@@ -111,8 +125,12 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 	}
 
 	private vimIsOn(): boolean {
+		return !!this.obsidianSetting("vimMode");
+	}
+
+	private obsidianSetting(key: string): unknown {
 		// Not in the public typings.
-		return !!(this.app.vault as unknown as { getConfig?(key: string): unknown }).getConfig?.("vimMode");
+		return (this.app.vault as unknown as { getConfig?(key: string): unknown }).getConfig?.(key);
 	}
 
 	private toggle(key: "atDesk" | "keySounds" | "night" | "focus"): void {

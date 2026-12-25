@@ -8,6 +8,8 @@ const MACHINE_SPACE = 150;
 const CONTROLS_SPACE = 62;
 
 export interface GeometryOptions {
+	/** The paper width asked for. Infinity fills the pane. */
+	paperWidth: number;
 	focus: boolean;
 	/** Reading view and hidden machine: the writing area reaches the buttons. */
 	hideMachine: boolean;
@@ -18,6 +20,8 @@ export interface DeskGeometry {
 	width: number;
 	height: number;
 	paperWidth: number;
+	/** The widest paper this pane has room for. */
+	widestPaper: number;
 	paperHeight: number;
 	paperTop: number;
 	gutter: number;
@@ -26,6 +30,8 @@ export interface DeskGeometry {
 	hideMachine: boolean;
 	showAccent: boolean;
 	lamps: boolean;
+	/** Where the left candles stand, low and close to the paper. The right ones mirror them. */
+	candles: { left: number; top: number; scale: number } | null;
 	linen: boolean;
 	scale: number;
 	left: number;
@@ -40,7 +46,8 @@ export function deskGeometry(width: number, height: number, options: GeometryOpt
 	width = Math.max(1, width);
 	height = Math.max(1, height);
 	const margin = clamp(width * 0.06, 8, 52);
-	const paperWidth = Math.min(options.focus ? 960 : 720, Math.max(1, width - margin * 2));
+	const widestPaper = Math.max(1, width - margin * 2);
+	const paperWidth = Math.min(options.paperWidth, widestPaper);
 	const gutter = (width - paperWidth) / 2;
 	const paperTop = clamp(height * 0.05, 10, 40);
 	const paperHeight = Math.max(1, height - paperTop - clamp(height * 0.04, 0, 32));
@@ -48,14 +55,17 @@ export function deskGeometry(width: number, height: number, options: GeometryOpt
 	const left = Math.max(12, gutter - 26 - 160 * scale);
 	const top = Math.max(70, Math.min(height - 270 * scale - 48, height * 0.61 - 225.5433 * scale));
 	const showAccent = !options.focus && gutter >= 156 && height >= 400;
+	const candleScale = Math.min(scale, 1.15);
+	const candles = showAccent && options.accent === "candles"
+		? { left: gutter - 26 - 160 * candleScale, top: height - 28 - 245 * candleScale, scale: candleScale } : null;
 	const linen = options.accent === "linenLamps";
 	const lamps = showAccent && (linen || options.accent === "brassLamps");
 	const editorHeight = Math.max(1, paperHeight - (options.hideMachine ? CONTROLS_SPACE : MACHINE_SPACE));
 	return {
-		width, height, paperWidth, paperHeight, paperTop, gutter, editorHeight,
+		width, height, paperWidth, widestPaper, paperHeight, paperTop, gutter, editorHeight,
 		railY: editorHeight + 38,
 		hideMachine: options.hideMachine,
-		showAccent, linen, lamps, scale, left, top,
+		showAccent, linen, lamps, candles, scale, left, top,
 		sourceX: left + (linen ? 60.0325 : 112.5853) * scale,
 		sourceY: top + (linen ? 100.1217 : 67.0969) * scale,
 		footX: left + 46.8735 * scale,

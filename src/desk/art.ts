@@ -104,6 +104,35 @@ export function deskAccentArt(kind: string): string {
   }).join('');
 }
 
+/** Three candles of different heights on a brass tray, in the same 160 by 270 box as a lamp.
+ * @param id unique to this drawing: a gradient shared by name is lost when the tab it is in gets hidden */
+export function candleArt(id: string): string {
+  const candle=(x: number,top: number,r: number,foot: number)=>{
+    const lip=r*.27;
+    return `<path d="M${x-r} ${top}V${foot}A${r} ${lip} 0 0 0 ${x+r} ${foot}V${top}Z" fill="url(#${id}-wax)"/>
+      <path d="M${x-r} ${top}V${top+70}H${x+r}V${top}Z" fill="url(#${id}-wax-lit)"/>
+      <path d="M${x+r*.35} ${top+lip*.5}q1.2 14 .4 22q2.6 5 5 0q-1-10 .6-23Z" fill="#fff3d6" opacity=".62"/>
+      <ellipse cx="${x}" cy="${top}" rx="${r}" ry="${lip}" fill="#f3dfb4"/>
+      <ellipse cx="${x}" cy="${top+.4}" rx="${r*.7}" ry="${lip*.62}" fill="#ffd98b"/>
+      <path d="M${x} ${top}q.9-4-.3-8" fill="none" stroke="#33271d" stroke-width="1.7" stroke-linecap="round"/>
+      <g class="fst-flame"><path d="M${x} ${top-37}C${x+3} ${top-26} ${x+7.5} ${top-19} ${x+6} ${top-10}C${x+4.6} ${top-3.4} ${x-4.6} ${top-3.4} ${x-6} ${top-10}C${x-7.5} ${top-19} ${x-2.6} ${top-26} ${x} ${top-37}Z" fill="url(#${id}-flame)"/>
+      <path d="M${x} ${top-24}C${x+4} ${top-15} ${x+3.6} ${top-6} ${x} ${top-6}C${x-3.6} ${top-6} ${x-4} ${top-15} ${x} ${top-24}Z" fill="#fffbe6" opacity=".85"/></g>`;
+  };
+  return `<defs>
+    <linearGradient id="${id}-wax"><stop stop-color="#8f7b5c"/><stop offset=".28" stop-color="#e3d2ab"/><stop offset=".62" stop-color="#d2bd92"/><stop offset="1" stop-color="#75614a"/></linearGradient>
+    <linearGradient id="${id}-wax-lit" x2="0" y2="1"><stop stop-color="#ffc56b" stop-opacity=".72"/><stop offset="1" stop-color="#ffb65a" stop-opacity="0"/></linearGradient>
+    <linearGradient id="${id}-flame" x2="0" y2="1"><stop stop-color="#ff9a2e" stop-opacity=".55"/><stop offset=".45" stop-color="#ffc453"/><stop offset=".84" stop-color="#ffeaa6"/><stop offset="1" stop-color="#7f8fc0" stop-opacity=".65"/></linearGradient>
+    <linearGradient id="${id}-tray"><stop stop-color="#4d3a20"/><stop offset=".3" stop-color="#c3a266"/><stop offset=".55" stop-color="#8d6f3f"/><stop offset="1" stop-color="#3a2b18"/></linearGradient>
+    <radialGradient id="${id}-tray-shade"><stop stop-opacity=".62"/><stop offset=".6" stop-opacity=".42"/><stop offset="1" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="80" cy="240" rx="78" ry="19" fill="url(#${id}-tray-shade)"/>
+  <path d="M16 226A64 15 0 0 0 144 226V230A64 15 0 0 1 16 230Z" fill="url(#${id}-tray)"/>
+  <ellipse cx="80" cy="226" rx="64" ry="15" fill="url(#${id}-tray)"/>
+  <ellipse cx="80" cy="226.6" rx="57" ry="12" fill="#5d4626"/>
+  <ellipse cx="82" cy="227" rx="46" ry="8" fill="#2c1f11" opacity=".5"/>
+  ${candle(82,84,14,222)}${candle(50,134,15,227)}${candle(111,160,14.5,229)}`;
+}
+
 export function capsuleArt(style: string, trim: string, lit: boolean): string {
   if (style === 'classic') return '';
   const textures: Record<string,string>={brushedSteel:'brushed',champagne:'brushed',walnut:'wood',porcelain:'ceramic',
