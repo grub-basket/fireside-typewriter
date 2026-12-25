@@ -1,0 +1,120 @@
+import { debounce, Notice, Plugin } from "obsidian";
+import { releaseAssets } from "./asset-library.ts";
+import { DeskManager } from "./desk/desk-manager.ts";
+import type { DeskAction, StageHost } from "./desk/stage.ts";
+import { clearCanvasCache } from "./desk/textures.ts";
+import { deskExtension } from "./editor/extension.ts";
+import type { Strike } from "./editor/strike.ts";
+import { forgetFonts, unloadFonts } from "./fonts.ts";
+import { FiresideSettingTab } from "./settings-tab.ts";
+import { ambientFor, defaults, normalizeSettings, type DeskSettings } from "./settings.ts";
+import { AmbientPlayer } from "./sound/ambient-player.ts";
+import { KeySounds } from "./sound/key-sounds.ts";
+
+export default class FiresideTypewriter extends Plugin implements StageHost {
+	settings: DeskSettings = { ...defaults };
+	private readonly keys = new KeySounds();
+	private readonly ambient = new AmbientPlayer((error) => {
+		this.desks.reflectControls();
+		if (error) new Notice(error);
+	});
+	private readonly desks = new DeskManager(this.app, this);
+	private readonly save = debounce(() => void this.saveData(this.settings), 400);
+
+	async onload(): Promise<void> {
+		// Before any await, so the Options button appears right after installing.
+		this.addSettingTab(new FiresideSettingTab(this.app, this));
+		this.addRibbonIcon("flame-kindling", "Toggle typewriter desk", () => this.toggle("atDesk"));
+		this.addCommand({ id: "toggle-desk", name: "Toggle the desk", callback: () => this.toggle("atDesk") });
+		this.addDeskCommand("toggle-key-sounds", "Toggle key sounds", "keySounds");
+		this.addDeskCommand("toggle-background-sound", "Toggle background sound", "ambient");
+		this.addDeskCommand("toggle-night", "Toggle night writing", "night");
+		this.addDeskCommand("toggle-focus", "Toggle focus on the page", "focus");
+
+		this.settings = normalizeSettings(await this.loadData());
+		this.registerEditorExtension(deskExtension((view) => this.desks.stageFor(view)));
+		const sync = () => this.desks.sync(this.settings);
+		this.registerEvent(this.app.workspace.on("layout-change", sync));
+		this.registerEvent(this.app.workspace.on("active-leaf-change", sync));
+		this.registerEvent(this.app.workspace.on("file-open", () => {
+			sync();
+			this.desks.noteOpened();
+		}));
+		this.registerEvent(this.app.workspace.on("window-close", (win) => forgetFonts(win.doc)));
+		this.app.workspace.onLayoutReady(() => {
+			sync();
+			if (this.settings.atDesk) this.keys.prepare(this.settings);
+		});
+	}
+
+	onunload(): void {
+		this.save.run();
+		this.ambient.stop();
+		this.keys.destroy();
+		this.desks.sync({ ...this.settings, atDesk: false });
+		unloadFonts();
+		clearCanvasCache();
+		releaseAssets();
+	}
+
+	get ambientPlaying(): boolean {
+		return this.ambient.active;
+	}
+
+	sound(strike: Strike | "bell"): void {
+		this.keys.play(strike, this.settings);
+	}
+
+	act(action: DeskAction): void {
+		if (action === "leave") this.change({ atDesk: false });
+		else if (action === "ambient") {
+			if (this.ambient.active) this.ambient.stop();
+			else this.playAmbient();
+		} else if (action === "settings") this.openSettings();
+		else this.toggle(action);
+	}
+
+	/** The one way settings change, whether from a button, a command or the settings page. */
+	change(patch: Partial<DeskSettings>): void {
+		const before = this.settings;
+		const scene = patch.desk && before.matchAmbient ? ambientFor(patch.desk) : null;
+		const next = this.settings = normalizeSettings({ ...before, ...(scene ? { ambient: scene } : {}), ...patch });
+		this.save();
+		if (next.atDesk !== before.atDesk) {
+			this.desks.sync(next);
+			if (!next.atDesk) this.ambient.stop();
+			else if (next.ambientOnEnter) this.playAmbient();
+		} else this.desks.update(next);
+		if (next.atDesk) this.keys.prepare(next);
+		if (this.ambient.active) {
+			if (next.ambient !== before.ambient) this.playAmbient();
+			this.ambient.setVolume(next.ambientVolume);
+		}
+	}
+
+	private toggle(key: "atDesk" | "keySounds" | "night" | "focus"): void {
+		this.change({ [key]: !this.settings[key] });
+	}
+
+	private playAmbient(): void {
+		void this.ambient.play(this.settings.ambient, this.settings.ambientVolume);
+	}
+
+	private addDeskCommand(id: string, name: string, action: DeskAction): void {
+		this.addCommand({
+			id, name,
+			checkCallback: (checking) => {
+				if (!this.settings.atDesk) return false;
+				if (!checking) this.act(action);
+				return true;
+			},
+		});
+	}
+
+	private openSettings(): void {
+		// Not in the public typings, but the usual way for a plugin to open its own page.
+		const { setting } = this.app as unknown as { setting: { open(): void; openTabById(id: string): void } };
+		setting.open();
+		setting.openTabById(this.manifest.id);
+	}
+}

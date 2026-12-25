@@ -1,0 +1,7 @@
+node_modules/
+# Built by the release workflow; install from Releases.
+main.js
+data.json
+.deploy-target
+.DS_Store
+*.log
