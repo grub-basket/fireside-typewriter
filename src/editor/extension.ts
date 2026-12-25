@@ -1,5 +1,5 @@
-import { RangeSetBuilder, StateEffect, type Extension, type Transaction } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { Prec, RangeSetBuilder, StateEffect, type Extension, type Transaction } from "@codemirror/state";
+import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { wearRuns, type Wear } from "./ink-wear.ts";
 import { strikeFor, type Strike } from "./strike.ts";
 
@@ -44,6 +44,11 @@ function strikeOf(transaction: Transaction): Strike | null {
 		inserted += text.toString();
 	});
 	return strikeFor({ isUserEvent: (event) => transaction.isUserEvent(event), inserted, deleted });
+}
+
+/** Runs when Escape is pressed in an editor and nothing else there, such as autocomplete, has a use for it. */
+export function unusedEscape(run: () => boolean): Extension {
+	return Prec.lowest(keymap.of([{ key: "Escape", run }]));
 }
 
 export function deskExtension(deskFor: (view: EditorView) => EditorDesk | null): Extension {

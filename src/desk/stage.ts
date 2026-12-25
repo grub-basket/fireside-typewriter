@@ -17,11 +17,13 @@ import { mountDeskScene, type DeskScene } from "./scene.ts";
 import { setSvg } from "./svg.ts";
 import { cachedMask, coloredMask, drawPair, mask, paintMaterial, setupCanvas, textureTile } from "./textures.ts";
 
-export type DeskAction = "keySounds" | "ambient" | "night" | "focus" | "settings" | "leave";
+export type DeskAction = "keySounds" | "ambient" | "night" | "focus" | "fullScreen" | "settings" | "leave";
 
 export interface StageHost {
 	readonly ambientPlaying: boolean;
-	act(action: DeskAction): void;
+	isFullScreen(host: HTMLElement): boolean;
+	/** @param host the desk whose button was used */
+	act(action: DeskAction, host?: HTMLElement): void;
 	sound(strike: Strike | "bell"): void;
 }
 
@@ -39,7 +41,8 @@ const buttons: [DeskAction, string, string][] = [
 	["keySounds", "volume-2", "Key sounds"],
 	["ambient", "music", "Background sound"],
 	["night", "moon", "Night writing"],
-	["focus", "maximize", "Focus on the page"],
+	["focus", "focus", "Focus on the page"],
+	["fullScreen", "maximize", "Full screen"],
 	["settings", "sliders-horizontal", "Typewriter settings"],
 	["leave", "log-out", "Leave the desk"],
 ];
@@ -211,7 +214,7 @@ export class DeskStage implements EditorDesk {
 
 	reflectControls(): void {
 		const { keySounds, night, focus } = this.settings;
-		for (const [action, on] of Object.entries({ keySounds, night, focus, ambient: this.owner.ambientPlaying })) {
+		for (const [action, on] of Object.entries({ keySounds, night, focus, ambient: this.owner.ambientPlaying, fullScreen: this.owner.isFullScreen(this.host) })) {
 			this.controls.get(action as DeskAction)?.setAttribute("aria-pressed", String(on));
 		}
 	}
@@ -292,7 +295,7 @@ export class DeskStage implements EditorDesk {
 	private bindButton(button: HTMLButtonElement, action: DeskAction): void {
 		// Keep the caret in the note.
 		button.addEventListener("mousedown", (event) => event.preventDefault());
-		button.addEventListener("click", () => this.owner.act(action));
+		button.addEventListener("click", () => this.owner.act(action, this.host));
 	}
 
 	private strikeHammer(): void {

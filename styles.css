@@ -11,6 +11,11 @@
 	background: #1a1c1b;
 	container-type: inline-size;
 }
+/* Full screen: this desk covers the window, below menus, dialogs and notices.
+   Obsidian contains and isolates each pane, and makes stacked tabs sticky; each
+   would keep the desk inside the pane. */
+.workspace-leaf:has(> .workspace-leaf-content > .fst-full-screen) { contain: none !important; isolation: auto; position: static !important; }
+.view-content.fst-host.fst-full-screen { position: fixed; inset: 0; width: auto; height: auto; z-index: 20; -webkit-app-region: no-drag; }
 .fst-hidden { display: none; }
 .fst-back, .fst-table, .fst-material, .fst-pools {
 	position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;

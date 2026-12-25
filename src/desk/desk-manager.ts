@@ -58,6 +58,12 @@ export class DeskManager {
 		if (view) this.stages.get(view.contentEl)?.stage.open();
 	}
 
+	/** The desk being written at, if the active pane has one. */
+	activeHost(): HTMLElement | null {
+		const host = this.app.workspace.getActiveViewOfType(MarkdownView)?.contentEl;
+		return host && this.stages.has(host) ? host : null;
+	}
+
 	stageFor(editor: EditorView): DeskStage | null {
 		const host = editor.dom.closest<HTMLElement>(".fst-host");
 		return host ? this.stages.get(host)?.stage ?? null : null;

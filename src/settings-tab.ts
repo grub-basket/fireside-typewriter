@@ -65,7 +65,8 @@ export class FiresideSettingTab extends PluginSettingTab {
 				toggle("hideMachineInFocus", "Hide the carriage in focus"),
 			]),
 			group("Help", [
-				info("Commands", "Toggle the desk, Toggle key sounds, Toggle background sound, Toggle night writing, Toggle focus on the page. None has a hotkey until you set one in Hotkeys."),
+				info("Commands", "Toggle the desk, Toggle key sounds, Toggle background sound, Toggle night writing, Toggle focus on the page, Toggle full screen. None has a hotkey until you set one in Hotkeys."),
+				info("Full screen", "Use the button on the page or the command. Escape brings Obsidian back, except in Vim mode, where Escape stays with the editor."),
 				info("Good to know", "Desktop only. Notes in the sidebars keep their normal look. Themes that restyle the editor heavily may show through. Reading view gets the paper without the carriage."),
 				info("Credits", "The desk, pictures and sounds come from Inkrail by Aaryan Verma (MIT). This plugin is independent of it."),
 				{ name: `Version ${this.owner.manifest.version}`, desc: "Report a problem or see what changed.", action: () => { window.open("https://github.com/grub-basket/fireside-typewriter"); } },

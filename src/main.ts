@@ -1,9 +1,10 @@
 import { debounce, Notice, Plugin } from "obsidian";
 import { releaseAssets } from "./asset-library.ts";
 import { DeskManager } from "./desk/desk-manager.ts";
+import { FullScreen } from "./desk/full-screen.ts";
 import type { DeskAction, StageHost } from "./desk/stage.ts";
 import { clearCanvasCache } from "./desk/textures.ts";
-import { deskExtension } from "./editor/extension.ts";
+import { deskExtension, unusedEscape } from "./editor/extension.ts";
 import type { Strike } from "./editor/strike.ts";
 import { forgetFonts, unloadFonts } from "./fonts.ts";
 import { FiresideSettingTab } from "./settings-tab.ts";
@@ -18,7 +19,9 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		this.desks.reflectControls();
 		if (error) new Notice(error);
 	});
-	private readonly desks = new DeskManager(this.app, this);
+	private readonly desks: DeskManager = new DeskManager(this.app, this);
+	// Vim uses Escape to leave insert mode, so there it stays Vim's.
+	private readonly fullScreen = new FullScreen(() => this.vimIsOn(), () => this.desks.reflectControls());
 	private readonly save = debounce(() => void this.saveData(this.settings), 400);
 
 	async onload(): Promise<void> {
@@ -30,10 +33,12 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		this.addDeskCommand("toggle-background-sound", "Toggle background sound", "ambient");
 		this.addDeskCommand("toggle-night", "Toggle night writing", "night");
 		this.addDeskCommand("toggle-focus", "Toggle focus on the page", "focus");
+		this.addDeskCommand("toggle-full-screen", "Toggle full screen", "fullScreen");
 
 		this.settings = normalizeSettings(await this.loadData());
+		this.registerEditorExtension(unusedEscape(() => this.fullScreen.escape()));
 		this.registerEditorExtension(deskExtension((view) => this.desks.stageFor(view)));
-		const sync = () => this.desks.sync(this.settings);
+		const sync = () => this.syncDesks();
 		this.registerEvent(this.app.workspace.on("layout-change", sync));
 		this.registerEvent(this.app.workspace.on("active-leaf-change", sync));
 		this.registerEvent(this.app.workspace.on("file-open", () => {
@@ -51,6 +56,7 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		this.save.run();
 		this.ambient.stop();
 		this.keys.destroy();
+		this.fullScreen.exit();
 		this.desks.sync({ ...this.settings, atDesk: false });
 		unloadFonts();
 		clearCanvasCache();
@@ -65,12 +71,19 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		this.keys.play(strike, this.settings);
 	}
 
-	act(action: DeskAction): void {
+	isFullScreen(host: HTMLElement): boolean {
+		return this.fullScreen.covers(host);
+	}
+
+	act(action: DeskAction, host: HTMLElement | null = this.desks.activeHost()): void {
 		if (action === "leave") this.change({ atDesk: false });
 		else if (action === "ambient") {
 			if (this.ambient.active) this.ambient.stop();
 			else this.playAmbient();
 		} else if (action === "settings") this.openSettings();
+		else if (action === "fullScreen") {
+			if (host) this.fullScreen.toggle(host);
+		}
 		else this.toggle(action);
 	}
 
@@ -81,7 +94,7 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 		const next = this.settings = normalizeSettings({ ...before, ...(scene ? { ambient: scene } : {}), ...patch });
 		this.save();
 		if (next.atDesk !== before.atDesk) {
-			this.desks.sync(next);
+			this.syncDesks();
 			if (!next.atDesk) this.ambient.stop();
 			else if (next.ambientOnEnter) this.playAmbient();
 		} else this.desks.update(next);
@@ -90,6 +103,16 @@ export default class FiresideTypewriter extends Plugin implements StageHost {
 			if (next.ambient !== before.ambient) this.playAmbient();
 			this.ambient.setVolume(next.ambientVolume);
 		}
+	}
+
+	private syncDesks(): void {
+		this.desks.sync(this.settings);
+		this.fullScreen.follow(this.desks.activeHost());
+	}
+
+	private vimIsOn(): boolean {
+		// Not in the public typings.
+		return !!(this.app.vault as unknown as { getConfig?(key: string): unknown }).getConfig?.("vimMode");
 	}
 
 	private toggle(key: "atDesk" | "keySounds" | "night" | "focus"): void {

@@ -1,7 +1,7 @@
 {
 	"id": "fireside-typewriter",
 	"name": "Fireside Typewriter",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"minAppVersion": "1.13.0",
 	"description": "Write your notes on typewriter paper at a cozy desk, with a moving carriage, key sounds, and a crackling fire or a rainy window.",
 	"author": "GB",

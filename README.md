@@ -12,7 +12,7 @@ You are still typing in Obsidian. Links, Live Preview, hotkeys, Vim mode, spellc
 
 1. Select the campfire icon in the ribbon, or run the command **Toggle the desk**.
 2. Write. The line you are on stays at the carriage and the page moves up.
-3. Use the buttons at the bottom of the page for key sounds, background sound, night writing, focus and settings. The last one leaves the desk.
+3. Use the buttons at the bottom of the page for key sounds, background sound, night writing, focus, full screen and settings. The last one leaves the desk.
 
 Selecting the carriage also turns night writing on and off.
 
@@ -23,6 +23,7 @@ Selecting the carriage also turns night writing on and off.
 | Toggle background sound | Plays or stops the fire, rain or other loop |
 | Toggle night writing | Darkens the page around the carriage lamp |
 | Toggle focus on the page | Hides the scenery and widens the paper |
+| Toggle full screen | Fills the screen with the desk. Press Escape to come back; it closes an open menu, dialog or find bar first |
 
 No command has a hotkey until you set one.
 
@@ -76,6 +77,7 @@ Use one at a time. They all restyle the same editor.
 
 ## Known limits
 
+- In Vim mode, Escape stays with the editor, so leave full screen with the button or the command.
 - Desktop only. It has been tested on a Mac, but not yet on Windows or Linux.
 - Not yet tested with community themes, or with input methods for languages such as Chinese and Japanese.
 - Notes in the sidebars keep their normal look.
